@@ -79,6 +79,63 @@ def create_user(name, email, password_hash):
     return user_id
 
 
+def get_expense_summary(user_id, month):
+    """Fetch all-time total, total for one month ("YYYY-MM") and expense count."""
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute(
+        """
+        SELECT COALESCE(SUM(amount), 0) AS total_spent,
+               COALESCE(SUM(CASE WHEN substr(date, 1, 7) = ? THEN amount END), 0) AS month_spent,
+               COUNT(*) AS transaction_count
+        FROM expenses
+        WHERE user_id = ?
+        """,
+        (month, user_id)
+    )
+    summary = cursor.fetchone()
+    conn.close()
+    return summary
+
+
+def get_recent_expenses(user_id, limit=5):
+    """Fetch a user's most recent expenses, newest first."""
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute(
+        """
+        SELECT date, description, category, amount
+        FROM expenses
+        WHERE user_id = ?
+        ORDER BY date DESC, id DESC
+        LIMIT ?
+        """,
+        (user_id, limit)
+    )
+    expenses = cursor.fetchall()
+    conn.close()
+    return expenses
+
+
+def get_category_totals(user_id):
+    """Fetch a user's total spending per category, highest first."""
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute(
+        """
+        SELECT category, SUM(amount) AS total
+        FROM expenses
+        WHERE user_id = ?
+        GROUP BY category
+        ORDER BY total DESC, category
+        """,
+        (user_id,)
+    )
+    totals = cursor.fetchall()
+    conn.close()
+    return totals
+
+
 def seed_db():
     """Insert sample data if not already present."""
     conn = get_db()

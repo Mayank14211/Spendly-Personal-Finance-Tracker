@@ -4,7 +4,7 @@ import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
-DB_PATH = Path(__file__).parent / "spendly.db"
+DB_PATH = Path(__file__).parent.parent / "spendly.db"
 
 # Expense categories with realistic descriptions
 CATEGORIES = {

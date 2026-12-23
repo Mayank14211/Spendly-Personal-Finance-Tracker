@@ -3,6 +3,7 @@
 {% block title %}My Profile — Spendly{% endblock %}
 
 {% block content %}
+{% set known_categories = ["food", "transport", "bills", "health", "entertainment", "shopping", "other"] %}
 <div class="profile-container">
     <!-- User Info Card -->
     <section class="profile-header">
@@ -13,13 +14,8 @@
             <div class="user-details">
                 <h1 class="user-name">{{ user.name }}</h1>
                 <p class="user-email">{{ user.email }}</p>
-                <div class="plan-status-pill">
-                    <span>Super 1 Month</span>
-
-                </div>
                 <div class="member-since">
-                    
-                    &#128467; Member since January 2026
+                    &#128467; Member since {{ user.member_since }}
                 </div>
             </div>
             <div class="user-actions">
@@ -45,8 +41,8 @@
                     </div>
                     <div class="stat-info">
                         <span class="stat-label">Total Spent</span>
-                        <span class="stat-value">₹42,500</span>
-                        <span class="stat-change positive">+5% this month</span>
+                        <span class="stat-value">{{ summary.total_spent | inr }}</span>
+                        <span class="stat-sub">{{ summary.month_spent | inr }} this month</span>
                     </div>
                 </div>
             </div>
@@ -57,8 +53,8 @@
                     </div>
                     <div class="stat-info">
                         <span class="stat-label">Transactions</span>
-                        <span class="stat-value">124</span>
-                        <span class="stat-sub">Last 30 days</span>
+                        <span class="stat-value">{{ summary.transaction_count }}</span>
+                        <span class="stat-sub">All time</span>
                     </div>
                 </div>
             </div>
@@ -69,8 +65,8 @@
                     </div>
                     <div class="stat-info">
                         <span class="stat-label">Top Category</span>
-                        <span class="stat-value">Food</span>
-                        <span class="stat-sub">₹12,000 spent</span>
+                        <span class="stat-value">{{ summary.top_category or "—" }}</span>
+                        <span class="stat-sub">{{ summary.top_category_total | inr }} spent</span>
                     </div>
                 </div>
             </div>
@@ -85,6 +81,7 @@
                 <a href="#" class="view-all">View All</a>
             </div>
             <div class="history-card">
+                {% if transactions %}
                 <table class="tx-table">
                     <thead>
                         <tr>
@@ -95,38 +92,20 @@
                         </tr>
                     </thead>
                     <tbody>
+                        {% for tx in transactions %}
+                        {% set slug = tx.category | lower %}
                         <tr>
-                            <td>May 28, 2026</td>
-                            <td>Grocery Store 🛒</td>
-                            <td><span class="badge badge-food">Food</span></td>
-                            <td class="text-right">₹450</td>
+                            <td>{{ tx.date | nice_date }}</td>
+                            <td>{{ tx.description }}</td>
+                            <td><span class="badge badge-{{ slug if slug in known_categories else 'other' }}">{{ tx.category }}</span></td>
+                            <td class="text-right">{{ tx.amount | inr }}</td>
                         </tr>
-                        <tr>
-                            <td>May 27, 2026</td>
-                            <td>Uber Ride 🚗</td>
-                            <td><span class="badge badge-travel">Travel</span></td>
-                            <td class="text-right">₹220</td>
-                        </tr>
-                        <tr>
-                            <td>May 25, 2026</td>
-                            <td>Electric Bill ⚡</td>
-                            <td><span class="badge badge-bills">Bills</span></td>
-                            <td class="text-right">₹1,200</td>
-                        </tr>
-                        <tr>
-                            <td>May 22, 2026</td>
-                            <td>Amazon Shopping 🛍️</td>
-                            <td><span class="badge badge-shopping">Shopping</span></td>
-                            <td class="text-right">₹3,100</td>
-                        </tr>
-                        <tr>
-                            <td>May 20, 2026</td>
-                            <td>Dinner Out 🍽️</td>
-                            <td><span class="badge badge-food">Food</span></td>
-                            <td class="text-right">₹850</td>
-                        </tr>
+                        {% endfor %}
                     </tbody>
                 </table>
+                {% else %}
+                <p class="empty-state">No expenses yet</p>
+                {% endif %}
             </div>
         </section>
 
@@ -136,36 +115,22 @@
                 <h2 class="section-title">Spending Breakdown</h2>
             </div>
             <div class="breakdown-card">
+                {% if categories %}
                 <div class="category-chart">
+                    {% for category in categories %}
+                    {% set slug = category.name | lower %}
                     <div class="category-row">
-                        <span class="category-name">Food</span>
+                        <span class="category-name">{{ category.name }}</span>
                         <div class="category-bar-track">
-                            <div class="category-bar food" style="width: 75%"></div>
+                            <div class="category-bar {{ slug if slug in known_categories else 'other' }}" style="width: {{ category.percent }}%"></div>
                         </div>
-                        <span class="category-percent">75%</span>
+                        <span class="category-percent" title="{{ category.total | inr }}">{{ category.percent }}%</span>
                     </div>
-                    <div class="category-row">
-                        <span class="category-name">Travel</span>
-                        <div class="category-bar-track">
-                            <div class="category-bar travel" style="width: 55%"></div>
-                        </div>
-                        <span class="category-percent">55%</span>
-                    </div>
-                    <div class="category-row">
-                        <span class="category-name">Bills</span>
-                        <div class="category-bar-track">
-                            <div class="category-bar bills" style="width: 40%"></div>
-                        </div>
-                        <span class="category-percent">40%</span>
-                    </div>
-                    <div class="category-row">
-                        <span class="category-name">Shopping</span>
-                        <div class="category-bar-track">
-                            <div class="category-bar shopping" style="width: 20%"></div>
-                        </div>
-                        <span class="category-percent">20%</span>
-                    </div>
+                    {% endfor %}
                 </div>
+                {% else %}
+                <p class="empty-state">No expenses yet</p>
+                {% endif %}
             </div>
         </section>
     </div>
@@ -198,31 +163,6 @@
     box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
     min-width: 500px;
     justify-content: space-between;
-}
-
-.plan-status-pill {
-    background: linear-gradient(135deg, #4f46e5 0%, #ec4899 100%);
-    color: #fde68a;
-    border: 1px solid #fde68a;
-    padding: 0.4rem 0.8rem;
-    border-radius: 8px;
-    font-size: 0.9rem;
-    font-weight: 600;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin-bottom: 1rem;
-    cursor: pointer;
-    transition: background 0.2s;
-}
-
-.plan-status-pill:hover {
-    background: #1f2937;
-}
-
-.plan-status-pill i {
-    width: 16px;
-    height: 16px;
 }
 
 .user-actions {
@@ -473,9 +413,18 @@
 }
 
 .badge-food { background: #E0F2F1; color: #00695C; }
-.badge-travel { background: #E3F2FD; color: #1565C0; }
+.badge-transport { background: #E3F2FD; color: #1565C0; }
 .badge-bills { background: #FFF3E0; color: #E65100; }
 .badge-shopping { background: #F3E5F5; color: #7B1FA2; }
+.badge-health { background: #FCE4EC; color: #AD1457; }
+.badge-entertainment { background: #E8EAF6; color: #283593; }
+.badge-other { background: var(--paper-warm); color: var(--ink-muted); }
+
+.empty-state {
+    padding: 2rem 1rem;
+    text-align: center;
+    color: var(--ink-muted);
+}
 
 .breakdown-card {
     padding: 1.5rem;
@@ -494,7 +443,7 @@
 }
 
 .category-name {
-    width: 80px;
+    width: 100px;
     font-size: 0.875rem;
     color: var(--ink-muted);
 }
@@ -513,9 +462,12 @@
 }
 
 .category-bar.food { background: #00695C; }
-.category-bar.travel { background: #1565C0; }
+.category-bar.transport { background: #1565C0; }
 .category-bar.bills { background: #E65100; }
 .category-bar.shopping { background: #7B1FA2; }
+.category-bar.health { background: #AD1457; }
+.category-bar.entertainment { background: #283593; }
+.category-bar.other { background: var(--ink-muted); }
 
 .category-percent {
     width: 40px;

@@ -1,4 +1,5 @@
-from datetime import datetime
+import calendar
+from datetime import datetime, timedelta
 
 from flask import Flask, render_template, request, redirect, url_for, session
 from database.db import (
@@ -28,11 +29,16 @@ def format_inr(amount):
     return "₹" + text.removesuffix(".00")
 
 
+def format_day(date_text, month_format):
+    """Format a YYYY-MM-DD date, using month_format for the month name."""
+    date = datetime.strptime(date_text, "%Y-%m-%d")
+    return f"{date.strftime(month_format)} {date.day}, {date.year}"
+
+
 @app.template_filter("nice_date")
 def format_date(date_text):
     """Format a stored YYYY-MM-DD date like "May 28, 2026"."""
-    date = datetime.strptime(date_text, "%Y-%m-%d")
-    return f"{date:%B} {date.day}, {date.year}"
+    return format_day(date_text, "%B")
 
 
 with app.app_context():
@@ -123,10 +129,6 @@ def privacy():
     return render_template("privacy.html")
 
 
-# ------------------------------------------------------------------ #
-# Placeholder routes — students will implement these                  #
-# ------------------------------------------------------------------ #
-
 @app.route("/logout")
 def logout():
     """Clear session and redirect to landing page."""
@@ -134,15 +136,106 @@ def logout():
     return redirect(url_for("landing"))
 
 
-# --- Profile: transaction history ---
-def build_transactions(user_id):
-    """Return the user's 5 most recent expenses, newest first.
+# ------------------------------------------------------------------ #
+# Profile page                                                        #
+# ------------------------------------------------------------------ #
 
+# How many transactions to show when no date filter is active
+RECENT_LIMIT = 5
+
+
+# --- Profile: date filter ---
+def parse_date(text):
+    """Return a date as "YYYY-MM-DD" text, or None if it is blank.
+
+    Raises ValueError if the text is not a real date.
+    """
+    text = text.strip()
+    if not text:
+        return None
+    # isoformat() adds missing zeros, so dates compare correctly as text
+    return datetime.strptime(text, "%Y-%m-%d").date().isoformat()
+
+
+def short_date(date_text):
+    """Format a YYYY-MM-DD date like "Apr 1, 2026"."""
+    return format_day(date_text, "%b")
+
+
+def build_date_label(start_date, end_date):
+    """Describe a date range in words. Either date may be None."""
+    if start_date and end_date:
+        return f"{short_date(start_date)} – {short_date(end_date)}"
+    if start_date:
+        return f"From {short_date(start_date)}"
+    if end_date:
+        return f"Up to {short_date(end_date)}"
+    return "All time"
+
+
+def build_presets(today, start_date, end_date, has_error=False):
+    """Return the quick filters as a list of dicts: name, url, is_selected."""
+    last_day = calendar.monthrange(today.year, today.month)[1]
+    ranges = [
+        ("All time", None, None),
+        ("This month", today.replace(day=1), today.replace(day=last_day)),
+        # Today counts as one of the days, so go back one day fewer
+        ("Last 30 days", today - timedelta(days=29), today),
+        ("Last 90 days", today - timedelta(days=89), today),
+    ]
+
+    presets = []
+    for name, first, last in ranges:
+        first = first.isoformat() if first else None
+        last = last.isoformat() if last else None
+        presets.append({
+            "name": name,
+            # url_for leaves out parameters that are None
+            "url": url_for("profile", start_date=first, end_date=last),
+            "is_selected": not has_error and (first, last) == (start_date, end_date),
+        })
+    return presets
+
+
+def build_date_filter(start_text, end_text, today):
+    """Validate the requested dates and return everything the filter bar needs.
+
+    If the dates are invalid, the filter is dropped and "error" says why.
+    """
+    error = None
+    try:
+        start_date = parse_date(start_text)
+        end_date = parse_date(end_text)
+    except ValueError:
+        error = "Please enter valid dates."
+    else:
+        if start_date and end_date and start_date > end_date:
+            error = "Start date must be on or before end date."
+
+    if error:
+        start_date = end_date = None
+
+    return {
+        "start_date": start_date or "",
+        "end_date": end_date or "",
+        "is_active": bool(start_date or end_date),
+        "label": build_date_label(start_date, end_date),
+        "presets": build_presets(today, start_date, end_date, bool(error)),
+        "error": error,
+    }
+# --- End: date filter ---
+
+
+# --- Profile: transaction history ---
+def build_transactions(user_id, limit=RECENT_LIMIT, start_date=None, end_date=None):
+    """Return the user's most recent expenses, newest first.
+
+    limit=None returns every expense in the date range.
     Each item is a dict with raw values: date, description ("—" if empty),
     category and amount.
     """
     transactions = []
-    for expense in get_recent_expenses(user_id):
+    for expense in get_recent_expenses(user_id, limit, start_date, end_date):
         # The description is optional, so it may be None or blank
         description = expense["description"]
         if not description or not description.strip():
@@ -159,14 +252,16 @@ def build_transactions(user_id):
 
 
 # --- Profile: summary stats ---
-def build_summary(user_id, category_totals):
-    """Return a dict of the user's headline numbers.
+def build_summary(user_id, category_totals, start_date=None, end_date=None, today=None):
+    """Return a dict of the user's headline numbers for a date range.
 
     Keys: total_spent, month_spent (current month), transaction_count,
     top_category (None if there are no expenses) and top_category_total.
+    today decides the current month, and defaults to the real date.
     """
-    current_month = datetime.now().strftime("%Y-%m")
-    totals = get_expense_summary(user_id, current_month)
+    today = today or datetime.now().date()
+    current_month = today.strftime("%Y-%m")
+    totals = get_expense_summary(user_id, current_month, start_date, end_date)
 
     # category_totals is sorted highest first, so the first row is the top one
     top_category = None
@@ -189,7 +284,7 @@ def build_summary(user_id, category_totals):
 def build_categories(category_totals):
     """Return a list of dicts with name, total and percent.
 
-    percent is the category's share of all spending, as a whole number.
+    percent is the category's share of the spending passed in, as a whole number.
     """
     grand_total = sum(row["total"] for row in category_totals)
 
@@ -228,15 +323,32 @@ def profile():
         "member_since": joined.strftime("%B %Y"),
     }
 
-    category_totals = get_category_totals(user_id)
+    today = datetime.now().date()
+    date_filter = build_date_filter(
+        request.args.get("start_date", ""),
+        request.args.get("end_date", ""),
+        today,
+    )
+    # The queries expect None, not "", when there is no date
+    start_date = date_filter["start_date"] or None
+    end_date = date_filter["end_date"] or None
+    # List every match when filtering, so the rows agree with the totals
+    limit = None if date_filter["is_active"] else RECENT_LIMIT
+
+    category_totals = get_category_totals(user_id, start_date, end_date)
     return render_template(
         "profile.html",
         user=user_info,
-        summary=build_summary(user_id, category_totals),
-        transactions=build_transactions(user_id),
+        summary=build_summary(user_id, category_totals, start_date, end_date, today),
+        transactions=build_transactions(user_id, limit, start_date, end_date),
         categories=build_categories(category_totals),
+        date_filter=date_filter,
     )
 
+
+# ------------------------------------------------------------------ #
+# Placeholder routes — students will implement these                  #
+# ------------------------------------------------------------------ #
 
 @app.route("/expenses/add")
 def add_expense():

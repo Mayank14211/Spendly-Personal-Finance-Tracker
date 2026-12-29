@@ -79,6 +79,20 @@ def create_user(name, email, password_hash):
     return user_id
 
 
+def create_expense(user_id, amount, category, date, description=None):
+    """Create a new expense. Returns the new expense's ID."""
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute(
+        "INSERT INTO expenses (user_id, amount, category, date, description) VALUES (?, ?, ?, ?, ?)",
+        (user_id, amount, category, date, description)
+    )
+    conn.commit()
+    expense_id = cursor.lastrowid
+    conn.close()
+    return expense_id
+
+
 def get_expense_summary(user_id, month, start_date=None, end_date=None):
     """Fetch total, total for one month ("YYYY-MM") and expense count.
 

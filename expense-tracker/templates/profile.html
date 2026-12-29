@@ -4,8 +4,11 @@
 
 {% block content %}
 {% set empty_message = "No expenses in this period" if date_filter.is_active else "No expenses yet" %}
-{% set known_categories = ["food", "transport", "bills", "health", "entertainment", "shopping", "other"] %}
 <div class="profile-container">
+    {% for message in get_flashed_messages() %}
+    <p class="flash-success" role="status">{{ message }}</p>
+    {% endfor %}
+
     <!-- User Info Card -->
     <section class="profile-header">
         <div class="user-card">
@@ -107,7 +110,10 @@
         <section class="profile-section">
             <div class="section-header">
                 <h2 class="section-title">{{ "Transactions" if date_filter.is_active else "Recent Transactions" }}</h2>
-                <a href="#" class="view-all">View All</a>
+                <div class="section-actions">
+                    <a href="{{ url_for('add_expense') }}" class="btn-primary">Add expense</a>
+                    <a href="#" class="view-all">View All</a>
+                </div>
             </div>
             <div class="history-card">
                 {% if transactions %}
@@ -173,6 +179,16 @@
     padding: 2rem 1rem;
     font-family: var(--font-body);
     color: var(--ink);
+}
+
+.flash-success {
+    background: var(--accent-light);
+    color: var(--accent);
+    border: 1px solid var(--accent);
+    border-radius: var(--radius-sm);
+    padding: 0.75rem 1rem;
+    font-size: 0.9rem;
+    margin-bottom: 1.5rem;
 }
 
 .profile-header {
@@ -441,6 +457,14 @@
     margin-bottom: 1.25rem;
 }
 
+.section-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 1rem;
+}
+
 .section-title {
     font-family: var(--font-display);
     font-size: 1.25rem;
@@ -588,6 +612,13 @@
     }
     .profile-grid {
         grid-template-columns: 1fr;
+    }
+    /* Scroll a wide table inside its card, not the whole page */
+    .profile-section {
+        min-width: 0;
+    }
+    .history-card {
+        overflow-x: auto;
     }
     .user-card {
         flex-direction: column;

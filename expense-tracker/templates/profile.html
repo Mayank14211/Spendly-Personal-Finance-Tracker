@@ -3,6 +3,7 @@
 {% block title %}My Profile — Spendly{% endblock %}
 
 {% block content %}
+{% set empty_message = "No expenses in this period" if date_filter.is_active else "No expenses yet" %}
 {% set known_categories = ["food", "transport", "bills", "health", "entertainment", "shopping", "other"] %}
 <div class="profile-container">
     <!-- User Info Card -->
@@ -31,6 +32,34 @@
         </div>
     </section>
 
+    <!-- Date Filter -->
+    <section class="date-filter" aria-label="Filter by date">
+        {% if date_filter.error %}
+        <p class="auth-error" role="alert">{{ date_filter.error }}</p>
+        {% endif %}
+        <div class="filter-row">
+            <nav class="filter-presets" aria-label="Quick date filters">
+                {% for preset in date_filter.presets %}
+                <a href="{{ preset.url }}" class="filter-preset"{% if preset.is_selected %} aria-current="true"{% endif %}>{{ preset.name }}</a>
+                {% endfor %}
+            </nav>
+            <form class="filter-form" method="get" action="{{ url_for('profile') }}">
+                <div class="filter-field">
+                    <label for="start_date">From</label>
+                    <input type="date" id="start_date" name="start_date" class="form-input" value="{{ date_filter.start_date }}">
+                </div>
+                <div class="filter-field">
+                    <label for="end_date">To</label>
+                    <input type="date" id="end_date" name="end_date" class="form-input" value="{{ date_filter.end_date }}">
+                </div>
+                <button type="submit" class="btn-primary">Apply</button>
+                {% if date_filter.is_active %}
+                <a href="{{ url_for('profile') }}" class="filter-clear">Clear</a>
+                {% endif %}
+            </form>
+        </div>
+    </section>
+
     <!-- Summary Stats Row -->
     <section class="profile-stats">
         <div class="stat-cards">
@@ -42,7 +71,7 @@
                     <div class="stat-info">
                         <span class="stat-label">Total Spent</span>
                         <span class="stat-value">{{ summary.total_spent | inr }}</span>
-                        <span class="stat-sub">{{ summary.month_spent | inr }} this month</span>
+                        <span class="stat-sub">{% if date_filter.is_active %}{{ date_filter.label }}{% else %}{{ summary.month_spent | inr }} this month{% endif %}</span>
                     </div>
                 </div>
             </div>
@@ -54,7 +83,7 @@
                     <div class="stat-info">
                         <span class="stat-label">Transactions</span>
                         <span class="stat-value">{{ summary.transaction_count }}</span>
-                        <span class="stat-sub">All time</span>
+                        <span class="stat-sub">{{ date_filter.label }}</span>
                     </div>
                 </div>
             </div>
@@ -77,7 +106,7 @@
         <!-- Transaction History Table -->
         <section class="profile-section">
             <div class="section-header">
-                <h2 class="section-title">Recent Transactions</h2>
+                <h2 class="section-title">{{ "Transactions" if date_filter.is_active else "Recent Transactions" }}</h2>
                 <a href="#" class="view-all">View All</a>
             </div>
             <div class="history-card">
@@ -104,7 +133,7 @@
                     </tbody>
                 </table>
                 {% else %}
-                <p class="empty-state">No expenses yet</p>
+                <p class="empty-state">{{ empty_message }}</p>
                 {% endif %}
             </div>
         </section>
@@ -129,7 +158,7 @@
                     {% endfor %}
                 </div>
                 {% else %}
-                <p class="empty-state">No expenses yet</p>
+                <p class="empty-state">{{ empty_message }}</p>
                 {% endif %}
             </div>
         </section>
@@ -254,6 +283,70 @@
     background: var(--paper-warm);
     padding: 0.25rem 0.75rem;
     border-radius: 100px;
+}
+
+.date-filter {
+    background: var(--paper-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 1rem 1.5rem;
+    margin-bottom: 1.5rem;
+}
+
+.filter-row, .filter-presets, .filter-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.filter-row {
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.filter-form {
+    gap: 0.75rem;
+}
+
+.filter-preset {
+    padding: 0.4rem 0.9rem;
+    border: 1px solid var(--border);
+    border-radius: 100px;
+    font-size: 0.85rem;
+    color: var(--ink-muted);
+}
+
+.filter-preset:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.filter-preset[aria-current="true"] {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--paper-card);
+}
+
+.filter-field {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.filter-field label {
+    font-size: 0.85rem;
+    color: var(--ink-muted);
+}
+
+.filter-field .form-input {
+    width: auto;
+}
+
+.filter-clear {
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--accent);
 }
 
 .profile-stats {
@@ -478,6 +571,21 @@
 }
 
 @media (max-width: 768px) {
+    .filter-form {
+        flex-direction: column;
+        align-items: stretch;
+        width: 100%;
+    }
+    .filter-field label {
+        width: 3rem;
+    }
+    .filter-field .form-input {
+        flex: 1;
+        min-width: 0;
+    }
+    .filter-clear {
+        text-align: center;
+    }
     .profile-grid {
         grid-template-columns: 1fr;
     }

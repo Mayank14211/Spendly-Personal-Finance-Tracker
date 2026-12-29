@@ -79,57 +79,75 @@ def create_user(name, email, password_hash):
     return user_id
 
 
-def get_expense_summary(user_id, month):
-    """Fetch all-time total, total for one month ("YYYY-MM") and expense count."""
+def get_expense_summary(user_id, month, start_date=None, end_date=None):
+    """Fetch total, total for one month ("YYYY-MM") and expense count.
+
+    Dates are inclusive "YYYY-MM-DD" text. None means no limit on that side.
+    """
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute(
         """
         SELECT COALESCE(SUM(amount), 0) AS total_spent,
-               COALESCE(SUM(CASE WHEN substr(date, 1, 7) = ? THEN amount END), 0) AS month_spent,
+               COALESCE(SUM(CASE WHEN substr(date, 1, 7) = :month THEN amount END), 0) AS month_spent,
                COUNT(*) AS transaction_count
         FROM expenses
-        WHERE user_id = ?
+        WHERE user_id = :user_id
+          AND (:start_date IS NULL OR date >= :start_date)
+          AND (:end_date IS NULL OR date <= :end_date)
         """,
-        (month, user_id)
+        {"user_id": user_id, "month": month, "start_date": start_date, "end_date": end_date}
     )
     summary = cursor.fetchone()
     conn.close()
     return summary
 
 
-def get_recent_expenses(user_id, limit=5):
-    """Fetch a user's most recent expenses, newest first."""
+def get_recent_expenses(user_id, limit=5, start_date=None, end_date=None):
+    """Fetch a user's most recent expenses, newest first.
+
+    limit=None fetches every match. Dates work as in get_expense_summary().
+    """
+    if limit is None:
+        limit = -1  # SQLite treats a negative limit as unlimited
+
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute(
         """
         SELECT date, description, category, amount
         FROM expenses
-        WHERE user_id = ?
+        WHERE user_id = :user_id
+          AND (:start_date IS NULL OR date >= :start_date)
+          AND (:end_date IS NULL OR date <= :end_date)
         ORDER BY date DESC, id DESC
-        LIMIT ?
+        LIMIT :limit
         """,
-        (user_id, limit)
+        {"user_id": user_id, "start_date": start_date, "end_date": end_date, "limit": limit}
     )
     expenses = cursor.fetchall()
     conn.close()
     return expenses
 
 
-def get_category_totals(user_id):
-    """Fetch a user's total spending per category, highest first."""
+def get_category_totals(user_id, start_date=None, end_date=None):
+    """Fetch a user's total spending per category, highest first.
+
+    Dates work as in get_expense_summary().
+    """
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute(
         """
         SELECT category, SUM(amount) AS total
         FROM expenses
-        WHERE user_id = ?
+        WHERE user_id = :user_id
+          AND (:start_date IS NULL OR date >= :start_date)
+          AND (:end_date IS NULL OR date <= :end_date)
         GROUP BY category
         ORDER BY total DESC, category
         """,
-        (user_id,)
+        {"user_id": user_id, "start_date": start_date, "end_date": end_date}
     )
     totals = cursor.fetchall()
     conn.close()

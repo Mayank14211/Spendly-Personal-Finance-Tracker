@@ -1,9 +1,10 @@
 import calendar
 from datetime import datetime, timedelta
+from decimal import Decimal, InvalidOperation
 
-from flask import Flask, render_template, request, redirect, url_for, session
+from flask import Flask, flash, render_template, request, redirect, url_for, session
 from database.db import (
-    init_db, seed_db, get_user_by_email, get_user_by_id, create_user,
+    init_db, seed_db, get_user_by_email, get_user_by_id, create_user, create_expense,
     get_expense_summary, get_recent_expenses, get_category_totals,
 )
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -12,13 +13,26 @@ app = Flask(__name__)
 app.config["SECRET_KEY"] = "spendly-dev-secret-key-change-in-production"
 
 
+def get_logged_in_user():
+    """Return the logged-in user's row, or None if nobody is logged in."""
+    user_id = session.get("user_id")
+    if not user_id:
+        return None
+
+    user = get_user_by_id(user_id)
+    if not user:
+        # The account no longer exists. Clear the session, because /login
+        # sends logged-in users to /profile and would cause a redirect loop.
+        session.pop("user_id", None)
+    return user
+
+
 @app.context_processor
 def inject_user():
     """Make user info available to all templates when logged in."""
-    if session.get("user_id"):
-        user = get_user_by_id(session["user_id"])
-        if user:
-            return {"user_name": user["name"], "user_email": user["email"]}
+    user = get_logged_in_user()
+    if user:
+        return {"user_name": user["name"], "user_email": user["email"]}
     return {}
 
 
@@ -304,16 +318,10 @@ def build_categories(category_totals):
 @app.route("/profile")
 def profile():
     """Display user profile page."""
-    user_id = session.get("user_id")
-    if not user_id:
-        return redirect(url_for("login"))
-
-    user = get_user_by_id(user_id)
+    user = get_logged_in_user()
     if not user:
-        # The account no longer exists. Clear the session, because /login
-        # sends logged-in users back here and would cause a redirect loop.
-        session.pop("user_id", None)
         return redirect(url_for("login"))
+    user_id = user["id"]
 
     # Pass only what the page needs, so the password hash never reaches it
     joined = datetime.strptime(user["created_at"], "%Y-%m-%d %H:%M:%S")
@@ -342,18 +350,98 @@ def profile():
         summary=build_summary(user_id, category_totals, start_date, end_date, today),
         transactions=build_transactions(user_id, limit, start_date, end_date),
         categories=build_categories(category_totals),
+        # Lowercase, to match the CSS class names
+        known_categories=[name.lower() for name in CATEGORIES],
         date_filter=date_filter,
+    )
+
+
+# ------------------------------------------------------------------ #
+# Add expense                                                         #
+# ------------------------------------------------------------------ #
+
+CATEGORIES = ["Food", "Transport", "Bills", "Health", "Entertainment", "Shopping", "Other"]
+MAX_AMOUNT = 10_000_000
+MAX_DESCRIPTION_LENGTH = 200
+
+
+def validate_expense(form, today):
+    """Check the submitted text and return (expense, error).
+
+    form is a dict of trimmed text: amount, category, date, description.
+    If it is valid, expense is a dict ready to save and error is None.
+    Otherwise expense is None and error is the message to show.
+    """
+    # Decimal keeps the exact digits typed, so decimal places can be checked
+    try:
+        amount = Decimal(form["amount"])
+    except InvalidOperation:
+        return None, "Please enter an amount greater than 0."
+    # Decimal also accepts "nan" and "inf", which are not real amounts
+    if not amount.is_finite() or amount <= 0:
+        return None, "Please enter an amount greater than 0."
+    if amount > MAX_AMOUNT:
+        return None, f"Amount must be {format_inr(MAX_AMOUNT)} or less."
+    if amount != round(amount, 2):
+        return None, "Amount can have at most 2 decimal places."
+
+    if form["category"] not in CATEGORIES:
+        return None, "Please choose a category."
+
+    try:
+        date = parse_date(form["date"])
+    except ValueError:
+        date = None
+    if not date:
+        return None, "Please enter a valid date."
+    if date > today.isoformat():
+        return None, "Date cannot be in the future."
+
+    if len(form["description"]) > MAX_DESCRIPTION_LENGTH:
+        return None, f"Description must be {MAX_DESCRIPTION_LENGTH} characters or less."
+
+    return {
+        "amount": float(amount),
+        "category": form["category"],
+        "date": date,
+        "description": form["description"] or None,
+    }, None
+
+
+@app.route("/expenses/add", methods=["GET", "POST"])
+def add_expense():
+    """Show the add expense form and save submitted expenses."""
+    user = get_logged_in_user()
+    if not user:
+        return redirect(url_for("login"))
+
+    today = datetime.now().date()
+    form = {"amount": "", "category": "", "date": today.isoformat(), "description": ""}
+    error = None
+
+    if request.method == "POST":
+        form = {name: request.form.get(name, "").strip() for name in form}
+        expense, error = validate_expense(form, today)
+        if not error:
+            create_expense(user["id"], **expense)
+            flash("Expense added.")
+            # Redirect so that refreshing the page doesn't save it again
+            return redirect(url_for("profile"))
+
+    return render_template(
+        "add_expense.html",
+        form=form,
+        error=error,
+        categories=CATEGORIES,
+        today=today.isoformat(),
+        max_amount=MAX_AMOUNT,
+        max_description_length=MAX_DESCRIPTION_LENGTH,
     )
 
 
 # ------------------------------------------------------------------ #
 # Placeholder routes — students will implement these                  #
 # ------------------------------------------------------------------ #
-
-@app.route("/expenses/add")
-def add_expense():
-    return "Add expense — coming in Step 7"
-
 
 @app.route("/expenses/<int:id>/edit")
 def edit_expense(id):

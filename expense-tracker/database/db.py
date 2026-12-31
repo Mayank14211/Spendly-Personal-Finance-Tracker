@@ -4,6 +4,9 @@ from werkzeug.security import generate_password_hash
 
 DB_PATH = Path(__file__).parent.parent.parent / "spendly.db"
 
+# The largest integer SQLite can store. Larger values raise OverflowError.
+MAX_ID = 2**63 - 1
+
 
 def get_db():
     """Open a connection to the SQLite database."""
@@ -93,6 +96,43 @@ def create_expense(user_id, amount, category, date, description=None):
     return expense_id
 
 
+def get_expense(expense_id, user_id):
+    """Fetch one of a user's expenses.
+
+    Returns None if it doesn't exist or belongs to another user.
+    """
+    if expense_id > MAX_ID:
+        return None
+
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT * FROM expenses WHERE id = ? AND user_id = ?",
+        (expense_id, user_id),
+    )
+    expense = cursor.fetchone()
+    conn.close()
+    return expense
+
+
+def update_expense(expense_id, user_id, amount, category, date, description=None):
+    """Update one of a user's expenses. Returns False if no expense matched."""
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute(
+        """
+        UPDATE expenses
+        SET amount = ?, category = ?, date = ?, description = ?
+        WHERE id = ? AND user_id = ?
+        """,
+        (amount, category, date, description, expense_id, user_id),
+    )
+    conn.commit()
+    was_updated = cursor.rowcount == 1
+    conn.close()
+    return was_updated
+
+
 def get_expense_summary(user_id, month, start_date=None, end_date=None):
     """Fetch total, total for one month ("YYYY-MM") and expense count.
 
@@ -134,7 +174,7 @@ def get_recent_expenses(user_id, limit=5, start_date=None, end_date=None):
     cursor = conn.cursor()
     cursor.execute(
         """
-        SELECT date, description, category, amount
+        SELECT id, date, description, category, amount
         FROM expenses
         WHERE user_id = :user_id
           AND (:start_date IS NULL OR date >= :start_date)

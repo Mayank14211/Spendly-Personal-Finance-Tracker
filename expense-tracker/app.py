@@ -2,7 +2,16 @@ import calendar
 from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
-from flask import Flask, flash, render_template, request, redirect, url_for, session
+from flask import (
+    Flask,
+    abort,
+    flash,
+    render_template,
+    request,
+    redirect,
+    url_for,
+    session,
+)
 from database.db import (
     init_db,
     seed_db,
@@ -10,6 +19,8 @@ from database.db import (
     get_user_by_id,
     create_user,
     create_expense,
+    get_expense,
+    update_expense,
     get_expense_summary,
     get_recent_expenses,
     get_category_totals,
@@ -262,20 +273,23 @@ def build_transactions(user_id, limit=RECENT_LIMIT, start_date=None, end_date=No
     """Return the user's most recent expenses, newest first.
 
     limit=None returns every expense in the date range.
-    Each item is a dict with raw values: date, description ("—" if empty),
-    category and amount.
+    Each item is a dict with raw values: id, date, description ("—" if empty),
+    label (the description, or the category if empty), category and amount.
     """
     transactions = []
     for expense in get_recent_expenses(user_id, limit, start_date, end_date):
         # The description is optional, so it may be None or blank
-        description = expense["description"]
+        description = label = expense["description"]
         if not description or not description.strip():
             description = "—"
+            label = expense["category"]
 
         transactions.append(
             {
+                "id": expense["id"],
                 "date": expense["date"],
                 "description": description,
+                "label": label,
                 "category": expense["category"],
                 "amount": expense["amount"],
             }
@@ -384,7 +398,7 @@ def profile():
 
 
 # ------------------------------------------------------------------ #
-# Add expense                                                         #
+# Expense form (shared by add and edit)                               #
 # ------------------------------------------------------------------ #
 
 CATEGORIES = [
@@ -398,6 +412,12 @@ CATEGORIES = [
 ]
 MAX_AMOUNT = 10_000_000
 MAX_DESCRIPTION_LENGTH = 200
+
+
+def read_expense_form():
+    """Return the submitted expense fields as a dict of trimmed text."""
+    fields = ["amount", "category", "date", "description"]
+    return {name: request.form.get(name, "").strip() for name in fields}
 
 
 def validate_expense(form, today):
@@ -443,6 +463,25 @@ def validate_expense(form, today):
     }, None
 
 
+def render_expense_form(template, form, error, today, **extra):
+    """Render the add or edit page with everything the shared fields need."""
+    return render_template(
+        template,
+        form=form,
+        error=error,
+        categories=CATEGORIES,
+        today=today.isoformat(),
+        max_amount=MAX_AMOUNT,
+        max_description_length=MAX_DESCRIPTION_LENGTH,
+        **extra,
+    )
+
+
+# ------------------------------------------------------------------ #
+# Add expense                                                         #
+# ------------------------------------------------------------------ #
+
+
 @app.route("/expenses/add", methods=["GET", "POST"])
 def add_expense():
     """Show the add expense form and save submitted expenses."""
@@ -455,7 +494,7 @@ def add_expense():
     error = None
 
     if request.method == "POST":
-        form = {name: request.form.get(name, "").strip() for name in form}
+        form = read_expense_form()
         expense, error = validate_expense(form, today)
         if not error:
             create_expense(user["id"], **expense)
@@ -463,25 +502,51 @@ def add_expense():
             # Redirect so that refreshing the page doesn't save it again
             return redirect(url_for("profile"))
 
-    return render_template(
-        "add_expense.html",
-        form=form,
-        error=error,
-        categories=CATEGORIES,
-        today=today.isoformat(),
-        max_amount=MAX_AMOUNT,
-        max_description_length=MAX_DESCRIPTION_LENGTH,
-    )
+    return render_expense_form("add_expense.html", form, error, today)
+
+
+# ------------------------------------------------------------------ #
+# Edit expense                                                        #
+# ------------------------------------------------------------------ #
+
+
+@app.route("/expenses/<int:id>/edit", methods=["GET", "POST"])
+def edit_expense(id):
+    """Show the edit form for one of the user's expenses and save changes."""
+    user = get_logged_in_user()
+    if not user:
+        return redirect(url_for("login"))
+
+    # Another user's expense gets the same 404 as one that doesn't exist
+    saved = get_expense(id, user["id"])
+    if not saved:
+        abort(404)
+
+    today = datetime.now().date()
+    form = {
+        "amount": f"{saved['amount']:.2f}",
+        "category": saved["category"],
+        "date": saved["date"],
+        "description": saved["description"] or "",
+    }
+    error = None
+
+    if request.method == "POST":
+        form = read_expense_form()
+        expense, error = validate_expense(form, today)
+        if not error:
+            # The expense may have been deleted since it was loaded above
+            if not update_expense(id, user["id"], **expense):
+                abort(404)
+            flash("Expense updated.")
+            return redirect(url_for("profile"))
+
+    return render_expense_form("edit_expense.html", form, error, today, expense_id=id)
 
 
 # ------------------------------------------------------------------ #
 # Placeholder routes — students will implement these                  #
 # ------------------------------------------------------------------ #
-
-
-@app.route("/expenses/<int:id>/edit")
-def edit_expense(id):
-    return "Edit expense — coming in Step 8"
 
 
 @app.route("/expenses/<int:id>/delete")

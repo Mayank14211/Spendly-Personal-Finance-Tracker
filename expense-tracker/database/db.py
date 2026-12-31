@@ -4,6 +4,9 @@ from werkzeug.security import generate_password_hash
 
 DB_PATH = Path(__file__).parent.parent.parent / "spendly.db"
 
+# The largest integer SQLite can store. Larger values raise OverflowError.
+MAX_ID = 2**63 - 1
+
 
 def get_db():
     """Open a connection to the SQLite database."""
@@ -71,7 +74,7 @@ def create_user(name, email, password_hash):
     cursor = conn.cursor()
     cursor.execute(
         "INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)",
-        (name, email, password_hash)
+        (name, email, password_hash),
     )
     conn.commit()
     user_id = cursor.lastrowid
@@ -85,12 +88,49 @@ def create_expense(user_id, amount, category, date, description=None):
     cursor = conn.cursor()
     cursor.execute(
         "INSERT INTO expenses (user_id, amount, category, date, description) VALUES (?, ?, ?, ?, ?)",
-        (user_id, amount, category, date, description)
+        (user_id, amount, category, date, description),
     )
     conn.commit()
     expense_id = cursor.lastrowid
     conn.close()
     return expense_id
+
+
+def get_expense(expense_id, user_id):
+    """Fetch one of a user's expenses.
+
+    Returns None if it doesn't exist or belongs to another user.
+    """
+    if expense_id > MAX_ID:
+        return None
+
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT * FROM expenses WHERE id = ? AND user_id = ?",
+        (expense_id, user_id),
+    )
+    expense = cursor.fetchone()
+    conn.close()
+    return expense
+
+
+def update_expense(expense_id, user_id, amount, category, date, description=None):
+    """Update one of a user's expenses. Returns False if no expense matched."""
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute(
+        """
+        UPDATE expenses
+        SET amount = ?, category = ?, date = ?, description = ?
+        WHERE id = ? AND user_id = ?
+        """,
+        (amount, category, date, description, expense_id, user_id),
+    )
+    conn.commit()
+    was_updated = cursor.rowcount == 1
+    conn.close()
+    return was_updated
 
 
 def get_expense_summary(user_id, month, start_date=None, end_date=None):
@@ -110,7 +150,12 @@ def get_expense_summary(user_id, month, start_date=None, end_date=None):
           AND (:start_date IS NULL OR date >= :start_date)
           AND (:end_date IS NULL OR date <= :end_date)
         """,
-        {"user_id": user_id, "month": month, "start_date": start_date, "end_date": end_date}
+        {
+            "user_id": user_id,
+            "month": month,
+            "start_date": start_date,
+            "end_date": end_date,
+        },
     )
     summary = cursor.fetchone()
     conn.close()
@@ -129,7 +174,7 @@ def get_recent_expenses(user_id, limit=5, start_date=None, end_date=None):
     cursor = conn.cursor()
     cursor.execute(
         """
-        SELECT date, description, category, amount
+        SELECT id, date, description, category, amount
         FROM expenses
         WHERE user_id = :user_id
           AND (:start_date IS NULL OR date >= :start_date)
@@ -137,7 +182,12 @@ def get_recent_expenses(user_id, limit=5, start_date=None, end_date=None):
         ORDER BY date DESC, id DESC
         LIMIT :limit
         """,
-        {"user_id": user_id, "start_date": start_date, "end_date": end_date, "limit": limit}
+        {
+            "user_id": user_id,
+            "start_date": start_date,
+            "end_date": end_date,
+            "limit": limit,
+        },
     )
     expenses = cursor.fetchall()
     conn.close()
@@ -161,7 +211,7 @@ def get_category_totals(user_id, start_date=None, end_date=None):
         GROUP BY category
         ORDER BY total DESC, category
         """,
-        {"user_id": user_id, "start_date": start_date, "end_date": end_date}
+        {"user_id": user_id, "start_date": start_date, "end_date": end_date},
     )
     totals = cursor.fetchall()
     conn.close()
@@ -183,7 +233,7 @@ def seed_db():
     password_hash = generate_password_hash("demo123")
     cursor.execute(
         "INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)",
-        ("Demo User", "demo@spendly.com", password_hash)
+        ("Demo User", "demo@spendly.com", password_hash),
     )
 
     # Get the demo user's ID
@@ -204,7 +254,7 @@ def seed_db():
 
     cursor.executemany(
         "INSERT INTO expenses (user_id, amount, category, date, description) VALUES (?, ?, ?, ?, ?)",
-        [(user_id, *exp) for exp in expenses]
+        [(user_id, *exp) for exp in expenses],
     )
 
     conn.commit()

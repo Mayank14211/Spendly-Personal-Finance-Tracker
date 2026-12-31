@@ -117,6 +117,9 @@ def get_expense(expense_id, user_id):
 
 def update_expense(expense_id, user_id, amount, category, date, description=None):
     """Update one of a user's expenses. Returns False if no expense matched."""
+    if expense_id > MAX_ID:
+        return False
+
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute(
@@ -131,6 +134,23 @@ def update_expense(expense_id, user_id, amount, category, date, description=None
     was_updated = cursor.rowcount == 1
     conn.close()
     return was_updated
+
+
+def delete_expense(expense_id, user_id):
+    """Delete one of a user's expenses. Returns False if no expense matched."""
+    if expense_id > MAX_ID:
+        return False
+
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute(
+        "DELETE FROM expenses WHERE id = ? AND user_id = ?",
+        (expense_id, user_id),
+    )
+    conn.commit()
+    was_deleted = cursor.rowcount == 1
+    conn.close()
+    return was_deleted
 
 
 def get_expense_summary(user_id, month, start_date=None, end_date=None):

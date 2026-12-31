@@ -637,6 +637,11 @@ a { color: inherit; text-decoration: none; }
 
 .btn-submit:hover { background: var(--accent); }
 
+/* Use with .btn-submit for actions that remove data */
+.btn-danger { background: var(--danger); }
+
+.btn-danger:hover { background: var(--ink); }
+
 .auth-switch {
     text-align: center;
     font-size: 0.875rem;
@@ -649,6 +654,26 @@ a { color: inherit; text-decoration: none; }
 }
 
 .auth-switch a:hover { text-decoration: underline; }
+
+/* Label and value rows on the delete expense page */
+.expense-details { margin-bottom: 1.5rem; }
+
+.expense-details div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1.5rem;
+    padding: 0.75rem 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.9rem;
+}
+
+.expense-details dt { color: var(--ink-muted); }
+
+.expense-details dd {
+    text-align: right;
+    /* Wrap long descriptions, even without spaces */
+    overflow-wrap: anywhere;
+}
 
 /* ------------------------------------------------------------------ */
 /* Terms page                                                          */

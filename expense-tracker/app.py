@@ -21,6 +21,8 @@ from database.db import (
     create_expense,
     get_expense,
     update_expense,
+    # Renamed because the delete_expense route below would replace it
+    delete_expense as delete_expense_row,
     get_expense_summary,
     get_recent_expenses,
     get_category_totals,
@@ -71,6 +73,12 @@ def format_day(date_text, month_format):
 def format_date(date_text):
     """Format a stored YYYY-MM-DD date like "May 28, 2026"."""
     return format_day(date_text, "%B")
+
+
+@app.template_filter("or_dash")
+def or_dash(text):
+    """Return the text, or "—" if it is None or blank."""
+    return text if text and text.strip() else "—"
 
 
 with app.app_context():
@@ -278,11 +286,9 @@ def build_transactions(user_id, limit=RECENT_LIMIT, start_date=None, end_date=No
     """
     transactions = []
     for expense in get_recent_expenses(user_id, limit, start_date, end_date):
-        # The description is optional, so it may be None or blank
-        description = label = expense["description"]
-        if not description or not description.strip():
-            description = "—"
-            label = expense["category"]
+        # The description is optional, so name the expense by category without it
+        description = or_dash(expense["description"])
+        label = expense["category"] if description == "—" else description
 
         transactions.append(
             {
@@ -545,13 +551,31 @@ def edit_expense(id):
 
 
 # ------------------------------------------------------------------ #
-# Placeholder routes — students will implement these                  #
+# Delete expense                                                      #
 # ------------------------------------------------------------------ #
 
 
-@app.route("/expenses/<int:id>/delete")
+@app.route("/expenses/<int:id>/delete", methods=["GET", "POST"])
 def delete_expense(id):
-    return "Delete expense — coming in Step 9"
+    """Ask the user to confirm, then delete one of their expenses."""
+    user = get_logged_in_user()
+    if not user:
+        return redirect(url_for("login"))
+
+    # Another user's expense gets the same 404 as one that doesn't exist
+    expense = get_expense(id, user["id"])
+    if not expense:
+        abort(404)
+
+    # Only POST deletes, so opening a link can never remove data
+    if request.method == "POST":
+        # The expense may have been deleted since it was loaded above
+        if not delete_expense_row(id, user["id"]):
+            abort(404)
+        flash("Expense deleted.")
+        return redirect(url_for("profile"))
+
+    return render_template("delete_expense.html", expense=expense)
 
 
 if __name__ == "__main__":

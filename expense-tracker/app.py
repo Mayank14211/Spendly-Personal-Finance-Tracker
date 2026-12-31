@@ -4,8 +4,15 @@ from decimal import Decimal, InvalidOperation
 
 from flask import Flask, flash, render_template, request, redirect, url_for, session
 from database.db import (
-    init_db, seed_db, get_user_by_email, get_user_by_id, create_user, create_expense,
-    get_expense_summary, get_recent_expenses, get_category_totals,
+    init_db,
+    seed_db,
+    get_user_by_email,
+    get_user_by_id,
+    create_user,
+    create_expense,
+    get_expense_summary,
+    get_recent_expenses,
+    get_category_totals,
 )
 from werkzeug.security import generate_password_hash, check_password_hash
 
@@ -64,6 +71,7 @@ with app.app_context():
 # Routes                                                              #
 # ------------------------------------------------------------------ #
 
+
 @app.route("/")
 def landing():
     if session.get("user_id"):
@@ -84,7 +92,9 @@ def register():
             return render_template("register.html", error="All fields are required")
 
         if len(password) < 8:
-            return render_template("register.html", error="Password must be at least 8 characters")
+            return render_template(
+                "register.html", error="Password must be at least 8 characters"
+            )
 
         # Check for duplicate email
         existing_user = get_user_by_email(email)
@@ -113,7 +123,9 @@ def login():
 
         # Validate input
         if not email or not password:
-            return render_template("login.html", error="Email and password are required")
+            return render_template(
+                "login.html", error="Email and password are required"
+            )
 
         # Look up user by email
         user = get_user_by_email(email)
@@ -202,12 +214,15 @@ def build_presets(today, start_date, end_date, has_error=False):
     for name, first, last in ranges:
         first = first.isoformat() if first else None
         last = last.isoformat() if last else None
-        presets.append({
-            "name": name,
-            # url_for leaves out parameters that are None
-            "url": url_for("profile", start_date=first, end_date=last),
-            "is_selected": not has_error and (first, last) == (start_date, end_date),
-        })
+        presets.append(
+            {
+                "name": name,
+                # url_for leaves out parameters that are None
+                "url": url_for("profile", start_date=first, end_date=last),
+                "is_selected": not has_error
+                and (first, last) == (start_date, end_date),
+            }
+        )
     return presets
 
 
@@ -237,6 +252,8 @@ def build_date_filter(start_text, end_text, today):
         "presets": build_presets(today, start_date, end_date, bool(error)),
         "error": error,
     }
+
+
 # --- End: date filter ---
 
 
@@ -255,13 +272,17 @@ def build_transactions(user_id, limit=RECENT_LIMIT, start_date=None, end_date=No
         if not description or not description.strip():
             description = "—"
 
-        transactions.append({
-            "date": expense["date"],
-            "description": description,
-            "category": expense["category"],
-            "amount": expense["amount"],
-        })
+        transactions.append(
+            {
+                "date": expense["date"],
+                "description": description,
+                "category": expense["category"],
+                "amount": expense["amount"],
+            }
+        )
     return transactions
+
+
 # --- End: transaction history ---
 
 
@@ -291,6 +312,8 @@ def build_summary(user_id, category_totals, start_date=None, end_date=None, toda
         "top_category": top_category,
         "top_category_total": top_category_total,
     }
+
+
 # --- End: summary stats ---
 
 
@@ -306,12 +329,16 @@ def build_categories(category_totals):
     for row in category_totals:
         # Avoid dividing by zero when every total is 0
         percent = round(row["total"] / grand_total * 100) if grand_total else 0
-        categories.append({
-            "name": row["category"],
-            "total": row["total"],
-            "percent": percent,
-        })
+        categories.append(
+            {
+                "name": row["category"],
+                "total": row["total"],
+                "percent": percent,
+            }
+        )
     return categories
+
+
 # --- End: category breakdown ---
 
 
@@ -360,7 +387,15 @@ def profile():
 # Add expense                                                         #
 # ------------------------------------------------------------------ #
 
-CATEGORIES = ["Food", "Transport", "Bills", "Health", "Entertainment", "Shopping", "Other"]
+CATEGORIES = [
+    "Food",
+    "Transport",
+    "Bills",
+    "Health",
+    "Entertainment",
+    "Shopping",
+    "Other",
+]
 MAX_AMOUNT = 10_000_000
 MAX_DESCRIPTION_LENGTH = 200
 
@@ -442,6 +477,7 @@ def add_expense():
 # ------------------------------------------------------------------ #
 # Placeholder routes — students will implement these                  #
 # ------------------------------------------------------------------ #
+
 
 @app.route("/expenses/<int:id>/edit")
 def edit_expense(id):

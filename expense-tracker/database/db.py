@@ -71,7 +71,7 @@ def create_user(name, email, password_hash):
     cursor = conn.cursor()
     cursor.execute(
         "INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)",
-        (name, email, password_hash)
+        (name, email, password_hash),
     )
     conn.commit()
     user_id = cursor.lastrowid
@@ -85,7 +85,7 @@ def create_expense(user_id, amount, category, date, description=None):
     cursor = conn.cursor()
     cursor.execute(
         "INSERT INTO expenses (user_id, amount, category, date, description) VALUES (?, ?, ?, ?, ?)",
-        (user_id, amount, category, date, description)
+        (user_id, amount, category, date, description),
     )
     conn.commit()
     expense_id = cursor.lastrowid
@@ -110,7 +110,12 @@ def get_expense_summary(user_id, month, start_date=None, end_date=None):
           AND (:start_date IS NULL OR date >= :start_date)
           AND (:end_date IS NULL OR date <= :end_date)
         """,
-        {"user_id": user_id, "month": month, "start_date": start_date, "end_date": end_date}
+        {
+            "user_id": user_id,
+            "month": month,
+            "start_date": start_date,
+            "end_date": end_date,
+        },
     )
     summary = cursor.fetchone()
     conn.close()
@@ -137,7 +142,12 @@ def get_recent_expenses(user_id, limit=5, start_date=None, end_date=None):
         ORDER BY date DESC, id DESC
         LIMIT :limit
         """,
-        {"user_id": user_id, "start_date": start_date, "end_date": end_date, "limit": limit}
+        {
+            "user_id": user_id,
+            "start_date": start_date,
+            "end_date": end_date,
+            "limit": limit,
+        },
     )
     expenses = cursor.fetchall()
     conn.close()
@@ -161,7 +171,7 @@ def get_category_totals(user_id, start_date=None, end_date=None):
         GROUP BY category
         ORDER BY total DESC, category
         """,
-        {"user_id": user_id, "start_date": start_date, "end_date": end_date}
+        {"user_id": user_id, "start_date": start_date, "end_date": end_date},
     )
     totals = cursor.fetchall()
     conn.close()
@@ -183,7 +193,7 @@ def seed_db():
     password_hash = generate_password_hash("demo123")
     cursor.execute(
         "INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)",
-        ("Demo User", "demo@spendly.com", password_hash)
+        ("Demo User", "demo@spendly.com", password_hash),
     )
 
     # Get the demo user's ID
@@ -204,7 +214,7 @@ def seed_db():
 
     cursor.executemany(
         "INSERT INTO expenses (user_id, amount, category, date, description) VALUES (?, ?, ?, ?, ?)",
-        [(user_id, *exp) for exp in expenses]
+        [(user_id, *exp) for exp in expenses],
     )
 
     conn.commit()

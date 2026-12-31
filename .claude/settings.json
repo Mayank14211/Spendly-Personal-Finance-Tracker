@@ -13,11 +13,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python -c \"\nimport sys, json, subprocess\ndata = json.load(sys.stdin)\nfile = data.get('tool_input', {}).get('file_path', '')\nif file.endswith('.py'):\n    subprocess.run(['python3', '-m', 'black', '--quiet', file])\n\""
+            "command": "python -c \"\nimport sys, json, subprocess\ndata = json.load(sys.stdin)\nfile = data.get('tool_input', {}).get('file_path', '')\nif file.endswith('.py'):\n    subprocess.run(['python', '-m', 'black', '--quiet', file])\n\""
           }
         ]
       }
-    ],  
+    ],
     "PreToolUse": [
       {
         "matcher": "Bash",
